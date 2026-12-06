@@ -58,6 +58,8 @@ select{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line)
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin:4px 0 8px}
 .legend i{display:inline-block;width:16px;border-top:2px solid;vertical-align:middle;margin-right:6px}
 .legend i.dash{border-top-style:dashed;border-color:var(--ref)}
+.legend b.hollow{display:inline-block;width:9px;height:9px;border:2px solid var(--muted);border-radius:50%;vertical-align:middle;margin-right:6px}
+.fig .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
 .tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.15);border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;z-index:2}
 .tip b{display:block}
 details{font-size:13px;color:var(--muted)}details p{margin:6px 0}
@@ -119,12 +121,17 @@ details{font-size:13px;color:var(--muted)}details p{margin:6px 0}
       <div class="card"><h2>M0 % and M1 % by A2H month</h2>
         <div class="legend"><span><i style="border-color:var(--c0)"></i>M0 %</span><span><i style="border-color:var(--c1)"></i>M1 % (M0+M1)</span><span><i class="dash"></i>Targets 70% / 90%</span></div>
         <div class="fig" id="c-monthly-pct"></div></div>
+      <div class="card"><h2>D3 % and D7 % by A2H week</h2>
+        <p class="muted" style="margin:0">Share of each ISO week's A2H sellers live within 0–3 days (D3) and 0–7 days (D7) of A2H. Last 12 completed weeks.</p>
+        <div class="legend"><span><i style="border-color:var(--c0)"></i>D3 % (0–3 days)</span><span><i style="border-color:var(--c1)"></i>D7 % (0–7 days)</span><span><b class="hollow"></b>Still maturing</span></div>
+        <div class="fig" id="c-weekly-d3d7"></div></div>
     </div>
     <details>
       <summary>How these numbers are worked out</summary>
       <p>All figures come from the New GoLive Tracker sheet and are pushed here once a day, after the sheet's 9 AM refresh. The source table (June Onwards Dump) holds sellers with A2H from 1 June 2026.</p>
       <p>M0 % = sellers of an A2H month who went live in that same month ÷ that month's A2H. M1 % = those live by the end of the following month. The current month and the M1 of last month's cohort are till date.</p>
       <p>The daily charts run to yesterday. M0 % to date = sellers with A2H up to that day who were live by that day ÷ A2H up to that day.</p>
+      <p>D3 % / D7 % = sellers of an ISO week's A2H (Mon–Sun) who went live 0–3 / 0–7 days after their A2H date ÷ that week's A2H. Only completed weeks are shown; a hollow point means not all of that week's sellers have had the full 3 or 7 days yet.</p>
       <p>Funnel colours follow the sheet: % green at or above target (M0 70%, M1 90%, M2–M3 94%) and red below; delta green at 0 or above, light red from −1 to −5, dark red below −5.</p>
     </details>
   </section>
@@ -253,7 +260,8 @@ details{font-size:13px;color:var(--muted)}details p{margin:6px 0}
     o.series.forEach((s) => {
       const pts = rows.filter((r) => r[s.key] != null), col = css(s.color);
       svg.append('path').datum(pts).attr('fill', 'none').attr('stroke', col).attr('stroke-width', 2).attr('d', d3.line().x((r) => x(r[o.x])).y((r) => y(r[s.key])));
-      svg.append('g').selectAll('circle').data(pts).join('circle').attr('r', 4).attr('cx', (r) => x(r[o.x])).attr('cy', (r) => y(r[s.key])).attr('fill', col).attr('stroke', css('--panel')).attr('stroke-width', 2);
+      svg.append('g').selectAll('circle').data(pts).join('circle').attr('r', 4).attr('cx', (r) => x(r[o.x])).attr('cy', (r) => y(r[s.key]))
+        .attr('fill', (r) => o.hollow && o.hollow(r, s.key) ? css('--panel') : col).attr('stroke', (r) => o.hollow && o.hollow(r, s.key) ? col : css('--panel')).attr('stroke-width', 2);
     });
     const cross = svg.append('line').attr('y1', 8).attr('y2', H - 26).attr('stroke', css('--muted')).attr('visibility', 'hidden');
     const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.append(tip);
@@ -264,7 +272,7 @@ details{font-size:13px;color:var(--muted)}details p{margin:6px 0}
         const r = rows[best], px = x(r[o.x]);
         cross.attr('x1', px).attr('x2', px).attr('visibility', 'visible');
         tip.replaceChildren(); const b = document.createElement('b'); b.textContent = o.tipTitle(r); tip.append(b);
-        o.series.forEach((s) => { const d = document.createElement('div'); d.textContent = s.label + ': ' + (r[s.key] == null ? '–' : o.tipFmt(r[s.key])); tip.append(d); });
+        (o.tipRows ? o.tipRows(r) : o.series.map((s) => s.label + ': ' + (r[s.key] == null ? '–' : o.tipFmt(r[s.key])))).forEach((t) => { const d = document.createElement('div'); d.textContent = t; tip.append(d); });
         tip.hidden = false; const tw = tip.offsetWidth;
         tip.style.left = Math.max(0, Math.min(W - tw, px + 12 + tw > W ? px - tw - 12 : px + 12)) + 'px'; tip.style.top = '8px';
       })
@@ -280,6 +288,14 @@ details{font-size:13px;color:var(--muted)}details p{margin:6px 0}
       aria: 'M0 % and M1 % to date by day this month against targets', series: [{key: 'm0_pct', label: 'M0 % (this month)', color: '--c0'}, {key: 'm1_pct', label: 'M1 % (last month)', color: '--c1'}]});
     lineChart($('c-monthly-pct'), D.trend_monthly, {x: 'month', xFmt: (d) => monShort(ym(d)), yFmt: d3.format('.0%'), tipFmt: pct, tipTitle: (r) => monLong(ym(r.month)) + ' cohort', refs,
       aria: 'M0 % and M1 % by A2H month against 70% and 90% targets', series: [{key: 'm0_pct', label: 'M0 %', color: '--c0'}, {key: 'm1_pct', label: 'M1 % (M0+M1)', color: '--c1'}]});
+    const wk = $('c-weekly-d3d7');
+    if (!D.weekly || !D.weekly.length) { wk.replaceChildren(); const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Shows up after the next daily update.'; wk.append(e); return; }
+    const wkRange = (r) => { const a = ymd(r.week_start), b = new Date(a.getTime() + 6 * 864e5); return d3.utcFormat('%-d %b')(a) + '–' + d3.utcFormat('%-d %b')(b); };
+    const maturing = (r, key) => (key === 'd7_pct' && /D7/.test(r.note || '')) || (key === 'd3_pct' && /D3/.test(r.note || ''));
+    lineChart(wk, D.weekly, {x: 'week', xFmt: (d) => d, yFmt: d3.format('.0%'), tipFmt: pct, tipTitle: (r) => r.week + ' · ' + wkRange(r), hollow: maturing,
+      tipRows: (r) => ['A2H: ' + int(r.a2h), 'D3: ' + pct(r.d3_pct) + ' (' + int(r.d3_n) + ')' + (maturing(r, 'd3_pct') ? ' · still maturing' : ''),
+                       'D7: ' + pct(r.d7_pct) + ' (' + int(r.d7_n) + ')' + (maturing(r, 'd7_pct') ? ' · still maturing' : '')],
+      aria: 'D3 % and D7 % by A2H week for the last 12 completed ISO weeks', series: [{key: 'd3_pct', label: 'D3 %', color: '--c0'}, {key: 'd7_pct', label: 'D7 %', color: '--c1'}]});
   }
   let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => D && drawCharts(), 100); });
   document.querySelectorAll('.fig').forEach((f) => ro.observe(f));
