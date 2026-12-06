@@ -42,6 +42,13 @@ th:first-child,td:first-child,.funnel th:nth-child(2),.funnel td:nth-child(2){te
 .funnel td.d-ok{background:#d8ead3;color:#1f1f1f}
 .funnel td.d-near{background:#f4cccc;color:#1f1f1f}
 .funnel td.d-far{background:#e06666;color:#1f1f1f}
+#funnel .card{padding:0}
+.funnel tr.h1 th:first-child{position:sticky;left:0;z-index:1}
+.funnel tr.h2 th:first-child,.funnel td:first-child{position:sticky;left:0;z-index:1;width:160px;min-width:160px;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+.funnel tr.h2 th:nth-child(2),.funnel td:nth-child(2){position:sticky;left:160px;z-index:1;box-shadow:inset -1px 0 0 var(--line)}
+.funnel td:nth-child(-n+2),.funnel tr.h1 th:first-child{background:var(--panel)}
+.funnel tr.h2 th:nth-child(-n+2){background:#d8e0f2}
+.funnel tr.total td:nth-child(-n+2){background:#e8edf9}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
 select{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px}
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px}
