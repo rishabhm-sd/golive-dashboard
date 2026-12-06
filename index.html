@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoLive Dashboard</title>
+<style>
+/* Same layout as the Claude GoLive Dashboard: header + 4 cards, 3 tabs. Data from data.json (pushed daily by Apps Script). */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f7f9,#111317);--panel:light-dark(#ffffff,#1a1d23);--ink:light-dark(#1b1f27,#e8eaee);--muted:light-dark(#5f6672,#9aa1ad);
+  --line:light-dark(#e2e5ea,#2c313a);--ok:light-dark(#1f7a3a,#5cc77d);--bad:light-dark(#b42318,#f07a6e);
+  --c0:light-dark(#2a6fdb,#5b93f0);--c1:#e8742a;--ref:light-dark(#8a919c,#7a818c)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:1280px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,14px);display:flex;flex-direction:column;gap:24px}
+h1{font:400 clamp(26px,3.4vw,36px)/1.1 Georgia,"Times New Roman",serif;margin:0}
+h2{font-size:17px;font-weight:600;margin:0 0 6px}
+.lede{margin:8px 0 0;max-width:62em}
+.muted{color:var(--muted);font-size:13px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.big{font:400 34px/1.1 Georgia,"Times New Roman",serif;font-variant-numeric:tabular-nums;margin:6px 0}
+.good{color:var(--ok)}.bad{color:var(--bad)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line)}
+.tab{font:inherit;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px 14px;color:var(--muted);cursor:pointer;min-height:44px}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.tab:focus-visible,select:focus-visible{outline:2px solid var(--c0);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--muted);vertical-align:bottom}
+th:first-child,td:first-child,.funnel th:nth-child(2),.funnel td:nth-child(2){text-align:left}
+.cnt{color:var(--muted);margin-left:4px}
+.funnel .sep{border-left:1px solid var(--line)}
+.funnel tr.h1 th.grp{background:#334c7f;color:#fff;text-align:center}
+.funnel tr.h2 th{background:#d8e0f2;color:#1f1f1f}
+.funnel tr.total td{background:#e8edf9;color:#1f1f1f;font-weight:600}
+.funnel td.clname{color:#999}
+.funnel td.ok{background:#d8ead3;color:#267733}
+.funnel td.miss{background:#fce5e5;color:#b21919}
+.funnel tr.total td.miss{background:#f4cccc}
+.funnel td.d-ok{background:#d8ead3;color:#1f1f1f}
+.funnel td.d-near{background:#f4cccc;color:#1f1f1f}
+.funnel td.d-far{background:#e06666;color:#1f1f1f}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+select{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px}
+.fig{position:relative;height:280px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig .tick text{fill:var(--muted);font-size:12px}.fig .tick line{stroke:var(--line)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin:4px 0 8px}
+.legend i{display:inline-block;width:16px;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.legend i.dash{border-top-style:dashed;border-color:var(--ref)}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.15);border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;z-index:2}
+.tip b{display:block}
+details{font-size:13px;color:var(--muted)}details p{margin:6px 0}
+.err{color:var(--bad)}
+@media print{[role=tabpanel]{display:block!important;break-before:page}.tabs{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>GoLive Dashboard</h1>
+    <p class="lede" id="lede">Loading…</p>
+    <p class="muted" id="asof"></p>
+  </header>
+
+  <section class="tiles" aria-label="Headline numbers">
+    <div class="card"><div class="muted">Went live yesterday</div><div class="big" id="t-wly">—</div><div class="muted" id="t-wly-sub"></div></div>
+    <div class="card"><div class="muted">Go-lives this month, till yesterday</div><div class="big" id="t-mtd">—</div><div class="muted">All A2H cohorts</div></div>
+    <div class="card"><div class="muted" id="t-m0-lab">M0 %</div><div class="big" id="t-m0">—</div><div class="muted" id="t-m0-sub"></div></div>
+    <div class="card"><div class="muted" id="t-m1-lab">M1 %</div><div class="big" id="t-m1">—</div><div class="muted" id="t-m1-sub"></div></div>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="Dashboard sections">
+    <button class="tab" role="tab" id="tab-monthly" data-tab="monthly" aria-controls="monthly" aria-selected="true">Monthly Tracker</button>
+    <button class="tab" role="tab" id="tab-funnel" data-tab="funnel" aria-controls="funnel" aria-selected="false" tabindex="-1">CL/GM Funnel Tracker</button>
+    <button class="tab" role="tab" id="tab-trends" data-tab="trends" aria-controls="trends" aria-selected="false" tabindex="-1">Trends</button>
+  </div>
+
+  <section id="monthly" role="tabpanel" aria-labelledby="tab-monthly">
+    <h2>Monthly Tracker</h2>
+    <p class="muted">Each A2H month's sellers and the share that went live in M0 (same month), M1, M2 and M3. Live % is all go-lives till date; delta is sellers needed to reach 92% (+ short, − ahead).</p>
+    <div class="card scroll">
+      <table><thead><tr><th>A2H month</th><th>A2H sellers</th><th>M0</th><th>M1</th><th>M2</th><th>M3</th><th>Live till date</th><th>Live %</th><th>Delta to 92%</th></tr></thead>
+      <tbody id="cohort-rows"></tbody></table>
+    </div>
+  </section>
+
+  <section id="funnel" role="tabpanel" aria-labelledby="tab-funnel" hidden>
+    <h2>CL/GM Funnel Tracker</h2>
+    <p class="muted">Go-lives till date with assigned A2H in brackets, by CL and GM, for the last four A2H months. Targets: M0 70% of A2H done so far, M1 90%, M2–M3 94%. Delta = Live − target sellers (− short, + ahead). L2M = M0 delta + M1 delta. <span id="f-till"></span></p>
+    <div class="row">
+      <label class="muted" for="view-pick">View</label>
+      <select id="view-pick"><option value="gm">With GMs</option><option value="cl">Only CLs</option></select>
+    </div>
+    <div class="card scroll"><table class="funnel"><thead id="funnel-head"></thead><tbody id="funnel-rows"></tbody></table></div>
+  </section>
+
+  <section id="trends" role="tabpanel" aria-labelledby="tab-trends" hidden>
+    <h2>Trends</h2>
+    <p class="muted">Dashed lines are the flat targets: M0 70%, M1 90%. M1 % counts M0 and M1 go-lives together.</p>
+    <div class="charts">
+      <div class="card"><h2 id="h-daily-vol">This month by day: A2H vs go-lives</h2>
+        <div class="legend"><span><i style="border-color:var(--c0)"></i>A2H (cumulative)</span><span><i style="border-color:var(--c1)"></i>Go-lives (cumulative, all cohorts)</span></div>
+        <div class="fig" id="c-daily-vol"></div></div>
+      <div class="card"><h2 id="h-daily-pct">This month by day: M0 % and M1 % to date</h2>
+        <div class="legend"><span><i style="border-color:var(--c0)"></i>M0 % (this month's cohort)</span><span><i style="border-color:var(--c1)"></i>M1 % (last month's cohort)</span><span><i class="dash"></i>Targets 70% / 90%</span></div>
+        <div class="fig" id="c-daily-pct"></div></div>
+      <div class="card"><h2>M0 % and M1 % by A2H month</h2>
+        <div class="legend"><span><i style="border-color:var(--c0)"></i>M0 %</span><span><i style="border-color:var(--c1)"></i>M1 % (M0+M1)</span><span><i class="dash"></i>Targets 70% / 90%</span></div>
+        <div class="fig" id="c-monthly-pct"></div></div>
+    </div>
+    <details>
+      <summary>How these numbers are worked out</summary>
+      <p>All figures come from the New GoLive Tracker sheet and are pushed here once a day, after the sheet's 9 AM refresh. The source table (June Onwards Dump) holds sellers with A2H from 1 June 2026.</p>
+      <p>M0 % = sellers of an A2H month who went live in that same month ÷ that month's A2H. M1 % = those live by the end of the following month. The current month and the M1 of last month's cohort are till date.</p>
+      <p>The daily charts run to yesterday. M0 % to date = sellers with A2H up to that day who were live by that day ÷ A2H up to that day.</p>
+      <p>Funnel colours follow the sheet: % green at or above target (M0 70%, M1 90%, M2–M3 94%) and red below; delta green at 0 or above, light red from −1 to −5, dark red below −5.</p>
+    </details>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const pct = (v) => v == null ? '–' : d3.format('.1%')(v);
+  const int = (v) => v == null ? '–' : d3.format(',')(v);
+  const signed = (v) => v == null ? '–' : (v > 0 ? '+' : '') + v;
+  const ymd = d3.utcParse('%Y-%m-%d'), ym = d3.utcParse('%Y-%m');
+  const monLong = d3.utcFormat('%B %Y'), monShort = d3.utcFormat('%b %y'), dayFmt = d3.utcFormat('%a %-d %b');
+  const T = {m0: 0.70, m1: 0.90, m2: 0.94, m3: 0.94};
+  const MS = ['m0', 'm1', 'm2', 'm3'];
+  let D = null;
+
+  // ---------- tabs ----------
+  const TABS = ['monthly', 'funnel', 'trends'];
+  function show(id, push) {
+    if (!TABS.includes(id)) id = 'monthly';
+    document.querySelectorAll('.tab').forEach((b) => { const on = b.dataset.tab === id; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+    TABS.forEach((t) => { $(t).hidden = t !== id; });
+    if (push) history.replaceState(null, '', '#' + id);
+    if (id === 'trends' && D) drawCharts();
+  }
+  document.querySelectorAll('.tab').forEach((b) => {
+    b.addEventListener('click', () => show(b.dataset.tab, true));
+    b.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const n = TABS[(TABS.indexOf(b.dataset.tab) + (e.key === 'ArrowRight' ? 1 : 2)) % 3];
+      show(n, true); $('tab-' + n).focus();
+    });
+  });
+  window.addEventListener('hashchange', () => show(location.hash.slice(1), false));
+  window.addEventListener('beforeprint', () => { if (D) setTimeout(drawCharts); });
+
+  // ---------- header + tiles ----------
+  function lastWith(key) { const r = D.trend_monthly; for (let i = r.length - 1; i >= 0; i--) if (r[i][key] != null) return r[i]; return null; }
+  function tile(id, key, label) {
+    const row = lastWith(key), el = $(id);
+    if (!row) return;
+    el.textContent = pct(row[key]);
+    el.className = 'big ' + (row[key] >= T[key.slice(0, 2)] ? 'good' : 'bad');
+    $(id + '-lab').textContent = label + ' · ' + monLong(ym(row.month)) + ' cohort';
+    const gap = row[key] - T[key.slice(0, 2)];
+    $(id + '-sub').textContent = 'Target ' + d3.format('.0%')(T[key.slice(0, 2)]) + ' · ' + (gap >= 0 ? '+' : '−') + d3.format('.1f')(Math.abs(gap) * 100) + ' pts · till date';
+  }
+  function drawHeader() {
+    const k = D.kpi, tm = D.trend_monthly, last = tm[tm.length - 1];
+    $('lede').textContent = 'Yesterday, ' + dayFmt(ymd(k.yesterday)) + ', ' + int(k.went_live_yesterday) + ' sellers went live, taking ' + monLong(ym(k.month)) +
+      ' to ' + int(k.lives_month_till_yesterday) + ' go-lives. The ' + monLong(ym(last.month)) + ' A2H cohort is at ' + pct(last.m0_pct) + ' M0 against the 70% target.';
+    $('asof').textContent = 'Data from the New GoLive Tracker sheet · updated ' + d3.timeFormat('%-d %b %Y, %H:%M')(new Date(k.refreshed_at)) + ' · go-lives up to ' + d3.utcFormat('%-d %b %Y')(ymd(k.latest_golive_in_data));
+    $('t-wly').textContent = int(k.went_live_yesterday);
+    $('t-wly-sub').textContent = dayFmt(ymd(k.yesterday));
+    $('t-mtd').textContent = int(k.lives_month_till_yesterday);
+    tile('t-m0', 'm0_pct', 'M0 %');
+    tile('t-m1', 'm1_pct', 'M1 %');
+    $('f-till').textContent = 'M0 A2H counted till ' + k.funnel_m0_a2h_till + '.';
+    const mt = monLong(ym(k.month));
+    $('h-daily-vol').textContent = mt + ' by day: A2H vs go-lives';
+    $('h-daily-pct').textContent = mt + ' by day: M0 % and M1 % to date';
+  }
+
+  // ---------- tables ----------
+  function cellAdd(tr, text, cls) { const td = tr.insertCell(); td.textContent = text; if (cls) td.className = cls; return td; }
+  function drawCohorts() {
+    const tb = $('cohort-rows'); tb.replaceChildren();
+    D.cohorts.forEach((r) => {
+      const tr = tb.insertRow();
+      cellAdd(tr, monShort(ym(r.month))); cellAdd(tr, int(r.a2h));
+      MS.forEach((m) => {
+        const td = cellAdd(tr, r[m + '_pct'] == null ? '' : pct(r[m + '_pct']));
+        if (r[m + '_n'] != null) { const s = document.createElement('span'); s.className = 'cnt'; s.textContent = '(' + r[m + '_n'] + ')'; td.append(s); }
+      });
+      cellAdd(tr, int(r.live)); cellAdd(tr, pct(r.live_pct));
+      cellAdd(tr, signed(r.delta_92), r.delta_92 > 0 ? 'bad' : 'good');
+    });
+  }
+  function drawFunnel() {
+    const k = D.kpi, lab = [k.funnel_m0, k.funnel_m1, k.funnel_m2, k.funnel_m3];
+    const th = $('funnel-head'); th.replaceChildren();
+    const r1 = th.insertRow(), r2 = th.insertRow(); r1.className = 'h1'; r2.className = 'h2';
+    const hc = (row, t, span, cls) => { const c = document.createElement('th'); c.textContent = t; if (span) c.colSpan = span; if (cls) c.className = cls; row.append(c); };
+    hc(r1, '', 2); ['Go-live till date (A2H)', 'A2H → go-live %', 'Delta from target (sellers)'].forEach((t) => hc(r1, t, 4, 'grp sep')); hc(r1, '', 0, 'sep');
+    hc(r2, 'CL'); hc(r2, 'GM');
+    for (let g = 0; g < 3; g++) MS.forEach((m, i) => hc(r2, m.toUpperCase() + ' · ' + lab[i], 0, i === 0 ? 'sep' : ''));
+    hc(r2, 'L2M', 0, 'sep');
+    const onlyCl = $('view-pick').value === 'cl';
+    const dcls = (v) => v == null ? '' : v >= 0 ? 'd-ok' : v >= -5 ? 'd-near' : 'd-far';
+    const tb = $('funnel-rows'); tb.replaceChildren();
+    D.funnel.filter((r) => !onlyCl || r.is_cl_total).forEach((r) => {
+      const tr = tb.insertRow(); if (r.is_cl_total) tr.className = 'total';
+      cellAdd(tr, r.cl, r.is_cl_total ? '' : 'clname'); cellAdd(tr, r.gm);
+      MS.forEach((m, i) => cellAdd(tr, int(r[m + '_live']) + ' (' + int(r[m + '_a2h']) + ')', i === 0 ? 'sep' : ''));
+      MS.forEach((m, i) => { const v = r[m + '_pct']; cellAdd(tr, pct(v), (i === 0 ? 'sep ' : '') + (v == null ? '' : v >= T[m] ? 'ok' : 'miss')); });
+      MS.forEach((m, i) => cellAdd(tr, signed(r[m + '_delta']), (i === 0 ? 'sep ' : '') + (r.is_cl_total ? '' : dcls(r[m + '_delta']))));
+      cellAdd(tr, signed(r.l2m_delta), 'sep ' + (r.is_cl_total ? '' : dcls(r.l2m_delta)));
+    });
+  }
+  $('view-pick').addEventListener('change', () => { try { localStorage.setItem('gl-view', $('view-pick').value); } catch (e) {} if (D) drawFunnel(); });
+  try { const v = localStorage.getItem('gl-view'); if (v === 'cl' || v === 'gm') $('view-pick').value = v; } catch (e) {}
+
+  // ---------- charts ----------
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function lineChart(el, rows, o) {
+    el.replaceChildren();
+    const W = el.clientWidth, H = el.clientHeight; if (!W || !rows.length) return;
+    const narrow = W < 440;
+    const vals = rows.flatMap((r) => o.series.map((s) => r[s.key])).filter((v) => v != null).concat((o.refs || []).map((r) => r.value));
+    const y = d3.scaleLinear().domain([0, d3.max(vals) * 1.08]).nice().range([H - 26, 8]);
+    const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', o.aria);
+    const gy = svg.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(o.yFmt).tickSizeOuter(0));
+    const ml = Math.ceil(d3.max(gy.selectAll('text').nodes(), (n) => n.getComputedTextLength()) || 30) + 10, mr = 14;
+    gy.attr('transform', `translate(${ml},0)`); gy.selectAll('.tick line').attr('x2', W - ml - mr); gy.select('.domain').remove();
+    const x = d3.scalePoint().domain(rows.map((r) => r[o.x])).range([ml + 8, W - mr - 8]), xs = x.domain();
+    const step = Math.ceil(xs.length / (narrow ? 5 : 10));
+    const gx = svg.append('g').attr('transform', `translate(0,${H - 26})`)
+      .call(d3.axisBottom(x).tickValues(xs.filter((d, i) => i % step === 0 || i === xs.length - 1)).tickFormat(o.xFmt).tickSizeOuter(0));
+    gx.selectAll('.tick line').remove(); gx.select('.domain').attr('stroke', css('--line'));
+    (o.refs || []).forEach((r) => {
+      svg.append('line').attr('x1', ml).attr('x2', W - mr).attr('y1', y(r.value)).attr('y2', y(r.value)).attr('stroke', css('--ref')).attr('stroke-dasharray', '4 4').attr('stroke-width', 1.5);
+      svg.append('text').attr('x', ml + 4).attr('y', y(r.value) - 4).attr('text-anchor', 'start').attr('fill', css('--muted')).attr('font-size', 12).text(r.label);
+    });
+    o.series.forEach((s) => {
+      const pts = rows.filter((r) => r[s.key] != null), col = css(s.color);
+      svg.append('path').datum(pts).attr('fill', 'none').attr('stroke', col).attr('stroke-width', 2).attr('d', d3.line().x((r) => x(r[o.x])).y((r) => y(r[s.key])));
+      svg.append('g').selectAll('circle').data(pts).join('circle').attr('r', 4).attr('cx', (r) => x(r[o.x])).attr('cy', (r) => y(r[s.key])).attr('fill', col).attr('stroke', css('--panel')).attr('stroke-width', 2);
+    });
+    const cross = svg.append('line').attr('y1', 8).attr('y2', H - 26).attr('stroke', css('--muted')).attr('visibility', 'hidden');
+    const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.append(tip);
+    svg.append('rect').attr('x', ml).attr('width', W - ml - mr).attr('height', H).attr('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const [mx] = d3.pointer(ev); let best = 0, bd = Infinity;
+        xs.forEach((d, i) => { const dd = Math.abs(x(d) - mx); if (dd < bd) { bd = dd; best = i; } });
+        const r = rows[best], px = x(r[o.x]);
+        cross.attr('x1', px).attr('x2', px).attr('visibility', 'visible');
+        tip.replaceChildren(); const b = document.createElement('b'); b.textContent = o.tipTitle(r); tip.append(b);
+        o.series.forEach((s) => { const d = document.createElement('div'); d.textContent = s.label + ': ' + (r[s.key] == null ? '–' : o.tipFmt(r[s.key])); tip.append(d); });
+        tip.hidden = false; const tw = tip.offsetWidth;
+        tip.style.left = Math.max(0, Math.min(W - tw, px + 12 + tw > W ? px - tw - 12 : px + 12)) + 'px'; tip.style.top = '8px';
+      })
+      .on('pointerleave', () => { cross.attr('visibility', 'hidden'); tip.hidden = true; });
+  }
+  const refs = [{value: 0.7, label: 'M0 target 70%'}, {value: 0.9, label: 'M1 target 90%'}];
+  const dayX = (d) => d3.utcFormat('%-d')(ymd(d));
+  function drawCharts() {
+    if ($('trends').hidden && !matchMedia('print').matches) return;
+    lineChart($('c-daily-vol'), D.trend_daily, {x: 'date', xFmt: dayX, yFmt: d3.format('~s'), tipFmt: int, tipTitle: (r) => dayFmt(ymd(r.date)),
+      aria: 'Cumulative A2H and go-lives by day this month', series: [{key: 'a2h_cum', label: 'A2H (cum)', color: '--c0'}, {key: 'golives_cum', label: 'Go-lives (cum)', color: '--c1'}]});
+    lineChart($('c-daily-pct'), D.trend_daily, {x: 'date', xFmt: dayX, yFmt: d3.format('.0%'), tipFmt: pct, tipTitle: (r) => dayFmt(ymd(r.date)), refs,
+      aria: 'M0 % and M1 % to date by day this month against targets', series: [{key: 'm0_pct', label: 'M0 % (this month)', color: '--c0'}, {key: 'm1_pct', label: 'M1 % (last month)', color: '--c1'}]});
+    lineChart($('c-monthly-pct'), D.trend_monthly, {x: 'month', xFmt: (d) => monShort(ym(d)), yFmt: d3.format('.0%'), tipFmt: pct, tipTitle: (r) => monLong(ym(r.month)) + ' cohort', refs,
+      aria: 'M0 % and M1 % by A2H month against 70% and 90% targets', series: [{key: 'm0_pct', label: 'M0 %', color: '--c0'}, {key: 'm1_pct', label: 'M1 % (M0+M1)', color: '--c1'}]});
+  }
+  let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => D && drawCharts(), 100); });
+  document.querySelectorAll('.fig').forEach((f) => ro.observe(f));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => D && drawCharts());
+
+  // ---------- load ----------
+  show(location.hash.slice(1), false);
+  fetch('data.json?t=' + Date.now(), {cache: 'no-store'})
+    .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then((d) => { D = d; drawHeader(); drawCohorts(); drawFunnel(); drawCharts(); })
+    .catch((e) => { $('lede').textContent = 'The data did not load (' + e.message + '). Try refreshing the page.'; $('lede').className = 'lede err'; });
+}
+</script>
+</body>
+</html>
