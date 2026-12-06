@@ -32,6 +32,8 @@ th{font-weight:600;color:var(--muted);vertical-align:bottom}
 th:first-child,td:first-child,.funnel th:nth-child(2),.funnel td:nth-child(2){text-align:left}
 .cnt{color:var(--muted);margin-left:4px}
 .funnel .sep{border-left:1px solid var(--line)}
+.funnel th.mh{text-align:center;line-height:1.25}
+.funnel th,.funnel td{padding:6px}
 .funnel tr.h1 th.grp{background:#334c7f;color:#fff;text-align:center}
 .funnel tr.h2 th{background:#d8e0f2;color:#1f1f1f}
 .funnel tr.total td{background:#e8edf9;color:#1f1f1f;font-weight:600}
@@ -219,8 +221,13 @@ details{font-size:13px;color:var(--muted)}details p{margin:6px 0}
     const hc = (row, t, span, cls) => { const c = document.createElement('th'); c.textContent = t; if (span) c.colSpan = span; if (cls) c.className = cls; row.append(c); };
     hc(r1, '', 2); ['Go-live till date (A2H)', 'A2H → go-live %', 'Delta from target (sellers)'].forEach((t) => hc(r1, t, 4, 'grp sep')); hc(r1, '', 0, 'sep');
     hc(r2, 'CL'); hc(r2, 'GM');
-    for (let g = 0; g < 3; g++) MS.forEach((m, i) => hc(r2, m.toUpperCase() + ' · ' + lab[i], 0, i === 0 ? 'sep' : ''));
-    hc(r2, 'L2M', 0, 'sep');
+    for (let g = 0; g < 3; g++) MS.forEach((m, i) => {
+      const c = document.createElement('th'); c.className = 'mh' + (i === 0 ? ' sep' : '');
+      const a = document.createElement('span'); a.textContent = m.toUpperCase();
+      const b = document.createElement('span'); b.textContent = lab[i];
+      c.append(a, document.createElement('br'), b); r2.append(c);
+    });
+    hc(r2, 'L2M', 0, 'mh sep');
     const onlyCl = $('view-pick').value === 'cl';
     const dcls = (v) => v == null ? '' : v >= 0 ? 'd-ok' : v >= -5 ? 'd-near' : 'd-far';
     const tb = $('funnel-rows'); tb.replaceChildren();
